@@ -1,4 +1,4 @@
-"""Save the 3 less bland tagline ideas as a date-time-prefixed markdown file in output/."""
+"""Save the 3 less bland ideas as a date-time-prefixed markdown file in output/."""
 from __future__ import annotations
 
 from datetime import datetime
@@ -10,11 +10,11 @@ OUT_DIR = Path(__file__).parent / "output"
 def write_ideas(r: dict) -> Path:
     OUT_DIR.mkdir(exist_ok=True)
     now = datetime.now()
-    path = OUT_DIR / f"{now:%Y-%m-%d_%H-%M-%S}_less-bland-taglines.md"
+    path = OUT_DIR / f"{now:%Y-%m-%d_%H-%M-%S}_less-bland-ideas.md"
     t = r["tagline_score"]
 
     L = [
-        "# 3 less bland taglines for a specialty coffee brand",
+        f"# 3 less bland ideas: {r['brief']}",
         "",
         f"*{now:%Y-%m-%d %H:%M} · Bland-o-Meter · {r['model']} · based on "
         f"[The Decline of Deviance]({r['source_url']}) by Adam Mastroianni*",

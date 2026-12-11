@@ -1,13 +1,15 @@
-"""Bland-o-Meter: coffee tagline edition.
+"""Bland-o-Meter: how close is your idea to what AI writes by default?
 
-1. You type a tagline idea for a specialty coffee brand.
+0. Choose a brief (press Enter for the default: a tagline for a specialty coffee brand).
+1. You type your own idea for it.
 2. The app scores how bland it is (0-100) against what the AI writes by default
    (30 fresh-conversation answers to the same brief, cached as a fixed yardstick).
 3. On request, it writes 3 less bland ideas, each based on one strategy from the article
-   "The Decline of Deviance" (data/moves.json), and saves them to output/<date-time>_less-bland-taglines.md.
+   "The Decline of Deviance" (data/moves.json), and saves them to output/<date-time>_less-bland-ideas.md.
 
   python app.py
-  python app.py --tagline "Coffee, crafted with care" --yes      # non-interactive
+  python app.py --tagline "Coffee, crafted with care" --yes      # non-interactive, default brief
+  python app.py --brief "Write a slogan for a bike shop" --tagline "Ride more" --yes
 """
 from __future__ import annotations
 
@@ -22,8 +24,8 @@ from llm_client import FormatError, LLMClient, LLMError
 from output_writer import write_ideas
 from prompt_builder import CANDIDATES_PER_MOVE, build_messages
 
-BRIEF = "Write a tagline for a specialty coffee brand"
-MIN_BLANDNESS = 5  # below this a tagline is so far from every coffee answer that it's likely off-brief
+DEFAULT_BRIEF = "Write a tagline for a specialty coffee brand"
+MIN_BLANDNESS = 5  # below this an idea is so far from every AI answer that it's likely off-brief
 MOVES_PATH = Path(__file__).parent / "data" / "moves.json"
 
 
@@ -55,9 +57,9 @@ def passage_for(move: dict, paragraphs: list[str]) -> str:
     return "\n\n".join(f"[{p}] {paragraphs[int(p[1:]) - 1]}" for p in move["paragraphs"])
 
 
-def generate_ideas(client, tagline, yard, moves, paragraphs, n) -> list[dict]:
+def generate_ideas(client, brief, tagline, yard, moves, paragraphs, n) -> list[dict]:
     passages = {m["id"]: passage_for(m, paragraphs) for m in moves}
-    data = client.chat_json(build_messages(tagline, yard.most_typical(5), n, moves, passages), ["moves"])
+    data = client.chat_json(build_messages(brief, tagline, yard.most_typical(5), n, moves, passages), ["moves"])
     by_id = {m["id"]: m for m in moves}
 
     cands = [(by_id[g["id"]], c) for g in data["moves"] if g.get("id") in by_id
@@ -85,21 +87,29 @@ def generate_ideas(client, tagline, yard, moves, paragraphs, n) -> list[dict]:
 
 
 def main() -> int:
-    ap = argparse.ArgumentParser(description="Bland-o-Meter: how bland is your coffee tagline?")
+    ap = argparse.ArgumentParser(description="Bland-o-Meter: how bland is your idea?")
+    ap.add_argument("--brief", help=f'the creative task (default: "{DEFAULT_BRIEF}")')
     ap.add_argument("--tagline", help="your tagline idea (otherwise you are asked)")
     ap.add_argument("--yes", action="store_true", help="generate the 3 ideas without asking")
     ap.add_argument("--n", type=int, default=30, help="AI answers in the yardstick (default 30)")
     ap.add_argument("--refresh-baseline", action="store_true", help="re-sample the AI default answers")
     args = ap.parse_args()
 
-    print("\n☕ BLAND-O-METER: how close is your coffee tagline to what AI writes by default?\n")
+    print("\n☕ BLAND-O-METER: how close is your idea to what AI writes by default?\n")
     try:
         try:
-            tagline = args.tagline or input("Your tagline idea for a specialty coffee brand:\n> ").strip()
+            if args.brief:
+                brief = args.brief.strip()
+            elif args.tagline:
+                brief = DEFAULT_BRIEF  # non-interactive run without --brief
+            else:
+                brief = input(f'Brief (press Enter for "{DEFAULT_BRIEF}"):\n> ').strip() or DEFAULT_BRIEF
+                print(f"  -> {brief}\n")
+            tagline = args.tagline or input("Your own idea for this brief:\n> ").strip()
         except EOFError:
-            tagline = ""
+            brief, tagline = DEFAULT_BRIEF, ""
         if not tagline:
-            print("✗ Missing input: please type a tagline idea.")
+            print("✗ Missing input: please type your own idea for the brief.")
             return 2
 
         text = src.load_source()
@@ -109,10 +119,10 @@ def main() -> int:
             raise src.SourceError("Fewer than 3 moves have verified quotes. Re-run build_moves.py.")
         client = LLMClient()
 
-        cached = meter.is_cached(client, BRIEF, args.n) and not args.refresh_baseline
+        cached = meter.is_cached(client, brief, args.n) and not args.refresh_baseline
         print(f"\nComparing with {args.n} answers {client.model} gives when asked fresh"
               f"{' (cached)' if cached else ' (sampling now, ~30s)'} ...")
-        samples = meter.sample_independent(client, BRIEF, args.n, refresh=args.refresh_baseline)
+        samples = meter.sample_independent(client, brief, args.n, refresh=args.refresh_baseline)
         vecs = meter.embed(client, samples + [tagline])
         yard = meter.Yardstick(samples, vecs[:-1])
         score = yard.score(vecs[-1])
@@ -132,16 +142,16 @@ def main() -> int:
                 print("OK, bye.")
                 return 0
 
-        print(f"\nWriting {CANDIDATES_PER_MOVE} taglines for each of {len(moves)} article strategies, "
+        print(f"\nWriting {CANDIDATES_PER_MOVE} ideas for each of {len(moves)} article strategies, "
               f"keeping the least bland ...")
-        ideas = generate_ideas(client, tagline, yard, moves, paragraphs, args.n)
+        ideas = generate_ideas(client, brief, tagline, yard, moves, paragraphs, args.n)
         print()
         for i, idea in enumerate(ideas, 1):
             print(f"  {i}. \"{idea['tagline']}\"  blandness {idea['score']['blandness']}")
             print(f"     from: {idea['move']['section'].title()}")
 
         path = write_ideas({
-            "tagline": tagline, "tagline_score": score, "model": client.model, "n": args.n,
+            "brief": brief, "tagline": tagline, "tagline_score": score, "model": client.model, "n": args.n,
             "groups": groups, "ideas": ideas, "source_url": src.SOURCE_URL,
             "n_moves": len(moves), "per_move": CANDIDATES_PER_MOVE,
             "quotes_ok": f"{len(moves)}/{len(moves)} verified",

@@ -1,6 +1,6 @@
-# Bland-o-Meter: coffee tagline edition
+# Bland-o-Meter
 
-**Type a tagline idea for a specialty coffee brand. The app tells you how bland it is, then gives you 3 less bland
+**Choose a brief (press Enter for the default: a tagline for a specialty coffee brand) and type your own idea. The app tells you how bland it is, then gives you 3 less bland
 ideas, each based on Adam Mastroianni's article
 [*The Decline of Deviance*](https://www.experimental-history.com/p/the-decline-of-deviance).**
 
@@ -9,7 +9,9 @@ The article argues that culture is converging on the average: films are mostly s
 yardstick for "bland".
 
 ```
-Your tagline idea for a specialty coffee brand:
+Brief (press Enter for "Write a tagline for a specialty coffee brand"):
+>
+Your own idea for this brief:
 > Coffee, crafted with care
 
   Blandness  ██████████████████████████░░░░  87/100
@@ -25,15 +27,15 @@ Want 3 less bland ideas, based on 'The Decline of Deviance'? [y/n] > y
   3. "Roast for leaving the usual map"   blandness 17
      from: 3. People Are Staying Put
 
-✓ Saved: output/2026-12-11_10-41-17_less-bland-taglines.md
+✓ Saved: output/2026-12-11_10-41-17_less-bland-ideas.md
 ```
 
 ## How it works
 
-1. **The AI default (the yardstick).** The brief *"Write a tagline for a specialty coffee brand"* is sent to
+1. **The AI default (the yardstick).** The brief (default: *"Write a tagline for a specialty coffee brand"*) is sent to
    `gpt-5.5` **30 times, each in a fresh conversation**, which is what 30 different people would get. Result: only 10
-   different answers, with "Crafted for the Curious Cup" 10 times. The 30 answers are cached in `output/cache/`, so the
-   yardstick is the same on every run.
+   different answers, with "Crafted for the Curious Cup" 10 times. The 30 answers are cached per brief in `output/cache/`,
+   so the yardstick is the same on every run. A new brief takes about 30 seconds the first time.
 2. **Blandness score.** Your tagline and the 30 answers are turned into embeddings (vectors of meaning). Blandness =
    cosine similarity to the average of the 30 answers, scaled so that the median AI answer = 100 and a similarity of
    0.20 or less = 0.
@@ -63,9 +65,9 @@ is that already-built, calibrated instrument:
 | Decision | Answer |
 |---|---|
 | Source | *The Decline of Deviance*, Adam Mastroianni, Experimental History (2025). Public article, saved to `data/` |
-| Content task | Score a coffee tagline's blandness; on request, write 3 less bland, article-grounded alternatives |
-| Audience | Founders and marketers of a specialty coffee brand |
-| Content artifact | `output/<date-time>_less-bland-taglines.md`: 3 sections, each with tagline, score, article section, what became uniform, quote, strategy, how the tagline applies it, and the passage sent to the AI |
+| Content task | Score the blandness of an idea for a brief (default: a coffee tagline); on request, write 3 less bland, article-grounded alternatives |
+| Audience | Founders and marketers, by default of a specialty coffee brand |
+| Content artifact | `output/<date-time>_less-bland-ideas.md`: 3 sections, each with tagline, score, article section, what became uniform, quote, strategy, how the tagline applies it, and the passage sent to the AI |
 | Output format | Markdown |
 | LLM provider and model | OpenAI `gpt-5.5` (text) + `text-embedding-3-small` (embeddings), one API key |
 | Context method | **Selected context per strategy**: each move in `moves.json` points to 1–3 paragraphs, and only those are sent with it. `build_moves.py` uses **direct injection** of the full article (~5.7k tokens) |
@@ -87,8 +89,9 @@ Environment variables: `OPENAI_API_KEY` (required), `OPENAI_MODEL` (default `gpt
 ## Run
 
 ```bash
-python app.py                                          # interactive (demo)
-python app.py --tagline "Coffee, crafted with care" --yes   # non-interactive
+python app.py                                               # interactive: Enter = coffee brief
+python app.py --tagline "Coffee, crafted with care" --yes   # non-interactive, default brief
+python app.py --brief "Write a slogan for a neighborhood bike repair shop" --tagline "We fix bikes fast" --yes
 ```
 
 One-time preparation (already done, and the results are in the repo):
@@ -105,7 +108,7 @@ A run takes about 35 seconds with the cached yardstick.
 
 | File | Role |
 |---|---|
-| `app.py` | entry point: input → score → ask → 3 ideas → save |
+| `app.py` | entry point: brief → idea → score → ask → 3 ideas → save |
 | `source_loader.py` | download, clean, inspect, and number the article's paragraphs |
 | `build_moves.py` | one-time: article → `data/moves.json` (quotes verified) |
 | `meter.py` | AI-default sampling and cache, embeddings, blandness score, quote check |
